@@ -1,0 +1,22 @@
+# HTTPS reverse proxy for docker-compose.yml. {$DOMAIN} comes from the .env file.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Upload limit slightly above the app's own MAX_UPLOAD_MB (8 MB by default).
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# To make the site private, uncomment this and replace the hash
+	# (create one with: docker run --rm caddy caddy hash-password).
+	# basic_auth {
+	# 	friend $2a$14$REPLACE_WITH_A_REAL_HASH
+	# }
+
+	reverse_proxy app:8000
+}

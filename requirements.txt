@@ -1,0 +1,11 @@
+# Runtime dependencies (web app + inference). Python 3.10-3.12 recommended (TensorFlow support).
+Flask>=3.0,<4
+gunicorn>=22.0
+numpy>=1.26
+Pillow>=10.3
+# <5: OpenCV 5.x wheels no longer bundle the Haar cascade files the default face detector uses.
+opencv-python-headless>=4.9,<5
+tensorflow>=2.16,<3
+
+# Optional, higher-quality face detector (then set FACE_DETECTOR=mtcnn):
+# mtcnn>=1.0

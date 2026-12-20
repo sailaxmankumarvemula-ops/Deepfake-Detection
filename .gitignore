@@ -1,0 +1,54 @@
+# ── Python ──────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── Virtual environments ────────────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ── Secrets and credentials: never commit these ─────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+.gcloud/
+
+# ── Editors and OS noise ────────────────────────────────────────────────
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Datasets: large, separately licensed, and full of real people's faces ─
+raw/
+data/*
+!data/README.md
+
+# ── Photos uploaded to the old v1 app (people's faces: never publish) ───
+uploads/
+static/uploads/
+
+# ── Trained models and downloaded detector weights (large, reproducible) ─
+# (the folder itself is kept via models/.gitkeep because the Dockerfile copies it)
+models/*
+!models/.gitkeep
+*.keras
+*.h5
+*.onnx
+
+# ── Logs and packaged copies ────────────────────────────────────────────
+*.log
+*.zip

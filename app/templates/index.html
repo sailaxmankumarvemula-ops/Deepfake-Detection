@@ -1,0 +1,330 @@
+{%- set m = boot.model -%}
+{%- set thr = m.threshold if m else 0.5 -%}
+{%- set band = m.band if m else 0.10 -%}
+{%- set margin = ((m.faceMargin if m else 0.2) * 100) | round | int -%}
+{%- set size = m.inputSize if m else 224 -%}
+{%- set backbone = m.backbone if (m and m.backbone and m.backbone != 'unknown') else 'transfer-learning' -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06070c">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Check a photo or live webcam feed for signs of AI manipulation. Every face is scored by a neural network, and nothing you upload is saved.">
+  <title>Deepfake Detector: see what's real, face by face</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/noscript.css') }}"></noscript>
+  <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+</head>
+<body>
+<a class="skip" href="#analyze">Skip to the analyzer</a>
+<div class="scroll-progress" aria-hidden="true"></div>
+
+<div class="statusbar" id="statusbar" data-ok="{{ 'true' if boot.ready else 'false' }}">
+  <div class="statusbar-inner">
+    <span class="status-dot" aria-hidden="true"></span>
+    {% if boot.ready %}
+      <strong>Engine online</strong>
+      <span class="mono sb-detail">{{ boot.detector }} detector · {{ backbone }} · threshold {{ '%.2f' | format(thr) }}</span>
+    {% else %}
+      <strong>Engine offline</strong>
+      <span class="sb-detail">The model isn't loaded yet. Details below.</span>
+    {% endif %}
+    <span class="sb-right">Photos are analysed in memory and never saved</span>
+  </div>
+</div>
+
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top" aria-label="Deepfake Detector, back to top">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fd8ff"/><stop offset="1" stop-color="#7f6bff"/></linearGradient></defs>
+        <circle cx="16" cy="16" r="8.5" fill="none" stroke="url(#bm)" stroke-width="2.4"/>
+        <circle cx="16" cy="16" r="2.6" fill="url(#bm)"/>
+        <path d="M3 10V5.5A2.5 2.5 0 0 1 5.5 3H10M29 10V5.5A2.5 2.5 0 0 0 26.5 3H22M3 22v4.5A2.5 2.5 0 0 0 5.5 29H10M29 22v4.5a2.5 2.5 0 0 1-2.5 2.5H22" fill="none" stroke="#8a92a9" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-name">Deepfake<span>Detector</span></span>
+    </a>
+    <nav class="nav-links" id="nav-links" aria-label="Sections">
+      <a href="#analyze">Analyze</a>
+      <a href="#pipeline">How it works</a>
+      <a href="#model">The model</a>
+      <a href="#trust">Trust &amp; limits</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-primary btn-sm nav-cta" href="#analyze" data-magnetic>Start analysis</a>
+    <button class="burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ============================================================ HERO -->
+  <section class="hero">
+    <canvas class="hero-bg" id="hero-bg" aria-hidden="true"></canvas>
+    <div class="hero-vignette" aria-hidden="true"></div>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1 class="display" data-split>
+          <span class="line">See what's real.</span>
+          <span class="line grad">Face by face.</span>
+        </h1>
+        <p class="lede hero-rise">
+          Upload a photo or point your webcam. A neural network checks every face, scores how likely it is to be synthetic, and shows you exactly where it looked.
+        </p>
+        <div class="hero-actions hero-rise">
+          <a class="btn btn-primary btn-lg" href="#analyze" data-go="upload" data-magnetic>Analyze an image</a>
+          <a class="btn btn-ghost btn-lg" href="#analyze" data-go="webcam" data-magnetic>Use your webcam</a>
+        </div>
+        <ul class="hero-facts hero-rise">
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Photos are never saved</li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Runs on your own machine</li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Live webcam mode</li>
+        </ul>
+      </div>
+      <div class="lens hero-lens" id="lens" data-tilt>
+        <canvas id="lens-canvas" role="img" aria-label="Animated illustration of a 3D face scan"></canvas>
+        <p class="lens-cap mono">Simulated scan · illustration only</p>
+      </div>
+    </div>
+    <a class="scroll-hint" href="#analyze" aria-label="Scroll to the analyzer"><span></span></a>
+  </section>
+
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      {% for _ in range(2) %}
+      <ul>
+        <li>Face detection</li><li>Neural classifier</li><li>Calibrated threshold</li><li>Live webcam</li><li>Never saved</li><li>Flask · TensorFlow · OpenCV</li>
+      </ul>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ ANALYZER -->
+  <section class="section" id="analyze">
+    <div class="wrap">
+      <header class="section-head">
+        <h2 class="display h2" data-split>Drop a face. Get a verdict.</h2>
+        <p class="lede reveal">Works best with a clear, front-facing face. Your photo is analysed and discarded, and the result appears in the panel on the right.</p>
+      </header>
+
+      <div class="scope spot reveal" id="scope" data-state="idle" data-verdict="">
+        <div class="scope-top">
+          <div class="seg" role="tablist" aria-label="Input source" id="seg" data-index="0">
+            <span class="seg-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" id="tab-upload" aria-controls="panel-upload" aria-selected="true">Image</button>
+            <button type="button" role="tab" id="tab-webcam" aria-controls="panel-webcam" aria-selected="false" tabindex="-1">Webcam</button>
+          </div>
+          <p class="scope-status mono" id="scope-status" role="status">Ready</p>
+        </div>
+
+        <div class="scope-grid">
+          <div class="scope-main">
+            <!-- ---------- Image panel ---------- -->
+            <div role="tabpanel" id="panel-upload" aria-labelledby="tab-upload">
+              <div class="viewfinder" id="vf-upload">
+                <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+                <label class="drop" id="dropzone">
+                  <input class="sr-only" type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/bmp">
+                  <svg class="drop-icon" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="ring r1" cx="60" cy="60" r="22"/><circle class="ring r2" cx="60" cy="60" r="36"/><circle class="ring r3" cx="60" cy="60" r="50"/>
+                    <path class="arrow" d="M60 74V46m0 0L49 57m11-11l11 11"/>
+                  </svg>
+                  <span class="drop-title">Drop a photo here</span>
+                  <span class="drop-sub">or <u>browse your files</u>, or paste with Ctrl+V</span>
+                  <span class="drop-note">JPEG, PNG, WebP or BMP · up to {{ boot.maxUploadMb }} MB</span>
+                </label>
+                <div class="frame" id="upload-frame" hidden>
+                  <img id="preview" alt="The image being analysed">
+                  <canvas class="overlay" id="upload-overlay" aria-hidden="true"></canvas>
+                  <div class="laser-wrap" aria-hidden="true"><i class="laser"></i></div>
+                </div>
+              </div>
+              <div class="toolbar" id="upload-toolbar" hidden>
+                <button class="btn btn-ghost btn-sm" type="button" id="upload-replace">Choose another image</button>
+                <button class="btn btn-quiet btn-sm" type="button" id="upload-clear">Clear</button>
+              </div>
+            </div>
+
+            <!-- ---------- Webcam panel ---------- -->
+            <div role="tabpanel" id="panel-webcam" aria-labelledby="tab-webcam" hidden>
+              <div class="viewfinder" id="vf-webcam">
+                <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+                <div class="cam-idle" id="cam-idle">
+                  <svg class="drop-icon" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="ring r1" cx="60" cy="60" r="22"/><circle class="ring r2" cx="60" cy="60" r="36"/><circle class="ring r3" cx="60" cy="60" r="50"/>
+                    <circle class="halo" cx="60" cy="60" r="10"/><circle class="dot" cx="60" cy="60" r="6"/>
+                  </svg>
+                  <span class="drop-title">Analyse your webcam live</span>
+                  <span class="drop-sub">Frames go to this app only, one at a time, and are never saved.</span>
+                  <button class="btn btn-primary" type="button" id="cam-start" data-magnetic>Start camera</button>
+                </div>
+                <div class="frame frame-video" id="video-frame" hidden>
+                  <video id="video" playsinline muted></video>
+                  <canvas class="overlay" id="video-overlay" aria-hidden="true"></canvas>
+                  <div class="laser-wrap" aria-hidden="true"><i class="laser"></i></div>
+                  <span class="live-badge mono"><i></i>Live</span>
+                </div>
+              </div>
+              <div class="toolbar" id="webcam-toolbar" hidden>
+                <button class="btn btn-ghost btn-sm" type="button" id="cam-stop">Stop camera</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="cam-snap">Analyse one frame</button>
+                <label class="switch"><input type="checkbox" id="live-toggle" checked><span class="switch-ui" aria-hidden="true"></span>Analyse continuously</label>
+              </div>
+            </div>
+          </div>
+
+          <aside class="rail" aria-label="Analysis result">
+            <div class="gauge" id="gauge"></div>
+            <div class="verdict-row"><span class="chip" id="verdict-chip" data-label="idle">Waiting</span></div>
+            <p class="verdict-text" id="verdict-text">Add an image or start the camera and the result appears here.</p>
+            <ul class="face-list" id="face-list" aria-label="Individual faces"></ul>
+            <dl class="telemetry">
+              <div><dt>Detect</dt><dd class="mono" id="t-detect">—</dd></div>
+              <div><dt>Classify</dt><dd class="mono" id="t-classify">—</dd></div>
+              <div><dt>Faces</dt><dd class="mono" id="t-faces">—</dd></div>
+              <div><dt>Threshold</dt><dd class="mono" id="t-threshold">{{ '%.2f' | format(thr) }}</dd></div>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ PIPELINE -->
+  <section class="section" id="pipeline">
+    <div class="wrap">
+      <header class="section-head">
+        <h2 class="display h2" data-split>From pixels to verdict in four steps.</h2>
+        <p class="lede reveal">Every image goes through the same pipeline, so the same face always gets the same treatment. These values come from the model running right now.</p>
+      </header>
+      <ol class="pipe" id="pipe" data-stagger>
+        <li class="step spot reveal">
+          <span class="step-n mono">1</span>
+          <svg class="step-ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M6 16V9a3 3 0 0 1 3-3h7M32 6h7a3 3 0 0 1 3 3v7M42 32v7a3 3 0 0 1-3 3h-7M16 42H9a3 3 0 0 1-3-3v-7"/><circle cx="24" cy="21" r="6"/><path d="M13 36c1.5-5 5.5-8 11-8s9.5 3 11 8"/></svg>
+          <h3>Find the faces</h3>
+          <p>The <b class="mono">{{ boot.detector }}</b> detector locates every face and throws out background false alarms like foliage and patterns.</p>
+        </li>
+        <li class="step spot reveal">
+          <span class="step-n mono">2</span>
+          <svg class="step-ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6v28h28M6 14h28v28"/></svg>
+          <h3>Crop and normalise</h3>
+          <p>Each face is cropped with <b class="mono">{{ margin }}%</b> of surrounding context and resized to <b class="mono">{{ size }}×{{ size }}</b> px, so the model always sees the same framing.</p>
+        </li>
+        <li class="step spot reveal">
+          <span class="step-n mono">3</span>
+          <svg class="step-ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="10" cy="12" r="4"/><circle cx="10" cy="36" r="4"/><circle cx="24" cy="24" r="4"/><circle cx="38" cy="16" r="4"/><circle cx="38" cy="34" r="4"/><path d="M14 12l7 10M14 36l7-10M28 23l7-6M28 25l7 8"/></svg>
+          <h3>Score each face</h3>
+          <p>A <b class="mono">{{ backbone }}</b> network rates every crop from 0% (real) to 100% (fake), all faces in one pass.</p>
+        </li>
+        <li class="step spot reveal">
+          <span class="step-n mono">4</span>
+          <svg class="step-ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v36M10 14h28M10 14l-5 12a6 6 0 0 0 10 0zM38 14l-5 12a6 6 0 0 0 10 0z"/></svg>
+          <h3>Make the call</h3>
+          <p>Above <b class="mono">{{ '%.0f' | format((thr + band) * 100) }}%</b> reads as fake, below <b class="mono">{{ '%.0f' | format((thr - band) * 100) }}%</b> as real. Anything in between is marked inconclusive.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============================================================ MODEL -->
+  <section class="section" id="model">
+    <div class="wrap">
+      <header class="section-head">
+        <h2 class="display h2" data-split>Know how far to trust it.</h2>
+        <p class="lede reveal">Numbers measured on photos the model never saw during training. Play with the explorer to see how a score turns into a verdict.</p>
+      </header>
+      <div class="model-grid">
+        <div class="card spot reveal" id="metrics-card" aria-live="polite"></div>
+        <div class="card spot reveal" id="explorer">
+          <h3 class="card-title">Threshold explorer</h3>
+          <p class="card-sub">Drag to try a fake-probability score and see the verdict it would get.</p>
+          <div class="zones" id="zones" aria-hidden="true">
+            <span class="zone z-real"></span><span class="zone z-unc"></span><span class="zone z-fake"></span>
+            <i class="zone-tick" id="zone-tick"></i>
+          </div>
+          <input class="range" id="explore-range" type="range" min="0" max="100" value="{{ ((thr * 100) | round | int) }}" aria-label="Fake probability score" aria-describedby="explore-out">
+          <div class="zone-labels mono" aria-hidden="true"><span>0% real</span><span>100% fake</span></div>
+          <p class="explore-out" id="explore-out" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ TRUST -->
+  <section class="section" id="trust">
+    <div class="wrap">
+      <header class="section-head">
+        <h2 class="display h2" data-split>Honest about what it can't do.</h2>
+        <p class="lede reveal">Deepfake detection is hard, and no detector is perfect. Here is what to keep in mind.</p>
+      </header>
+      <div class="trust-grid" data-stagger>
+        <article class="card spot reveal">
+          <h3 class="card-title">Never saved</h3>
+          <p>Your photo is decoded, analysed and discarded. The app keeps no copies, writes no images to its logs, and tells browsers not to cache results.</p>
+        </article>
+        <article class="card spot reveal">
+          <h3 class="card-title">A score, not a ruling</h3>
+          <p>The result is a probability from a statistical model. Treat it as one clue next to the source, the context and other checks, never as proof about a person.</p>
+        </article>
+        <article class="card spot reveal">
+          <h3 class="card-title">Known blind spots</h3>
+          <ul class="plain">
+            <li>New generators and editing tools the model hasn't seen</li>
+            <li>Low light, heavy compression, sunglasses, extreme angles</li>
+            <li>Very small or partly hidden faces</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ FAQ -->
+  <section class="section" id="faq">
+    <div class="wrap wrap-narrow">
+      <header class="section-head">
+        <h2 class="display h2" data-split>Questions, answered straight.</h2>
+      </header>
+      <div class="faq reveal" id="faq-list">
+        {% set faqs = [
+          ("What does it actually detect?", "It looks at each detected face and estimates how likely it is to be synthetic: swapped, generated or heavily altered by AI. It doesn't analyse audio, motion over time or anything outside the face."),
+          ("How accurate is it?", "That depends on the model and the data it was trained on. The model section shows numbers measured on held-out test images when they're available. Expect lower accuracy on manipulation methods, cameras and compression levels the model hasn't seen."),
+          ("Is my photo stored?", "No. The app never saves your photo: it is analysed and discarded. Flask may briefly buffer a large upload in a temporary file while it receives it, and deletes that file automatically."),
+          ("Why does it sometimes say inconclusive?", "When a score lands close to the decision threshold, either answer would be close to a coin flip. Rather than guess, the app tells you it's too close to call."),
+          ("Why does the webcam need HTTPS?", "Browsers only allow camera access on secure pages. It works on localhost. For any other address, serve the app over HTTPS."),
+          ("Which images work best?", "Clear, well-lit, front-facing faces at least 48 pixels wide, as JPEG, PNG, WebP or BMP up to " ~ boot.maxUploadMb ~ " MB. Heavy compression, sunglasses, extreme angles and tiny faces all reduce reliability."),
+        ] %}
+        {% for q, a in faqs %}
+        <div class="faq-item">
+          <h3><button type="button" aria-expanded="false" aria-controls="faq-a{{ loop.index }}" id="faq-q{{ loop.index }}"><span>{{ q }}</span><i class="plus" aria-hidden="true"></i></button></h3>
+          <div class="faq-a" id="faq-a{{ loop.index }}" role="region" aria-labelledby="faq-q{{ loop.index }}"><div class="faq-a-inner"><p>{{ a }}</p></div></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ CTA -->
+  <section class="section cta">
+    <div class="wrap cta-inner">
+      <h2 class="display h2" data-split>Ready when you are.</h2>
+      <a class="btn btn-primary btn-lg" href="#analyze" data-magnetic>Start analysis</a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <p class="brand-name">Deepfake<span>Detector</span></p>
+    <nav aria-label="Footer"><a href="#analyze">Analyze</a><a href="#pipeline">How it works</a><a href="#model">The model</a><a href="#faq">FAQ</a></nav>
+    <p class="mono foot-meta">v{{ boot.version }} · {{ boot.detector }} detector · {{ 'engine online' if boot.ready else 'engine offline' }}</p>
+  </div>
+  <p class="wrap foot-note">A probabilistic estimate, not proof. Don't use it as the only basis for a decision about a person.</p>
+</footer>
+
+<div class="toasts" id="toasts" role="region" aria-label="Notifications"></div>
+<noscript><p class="noscript-note">This page needs JavaScript to analyse images.</p></noscript>
+<script type="application/json" id="boot">{{ boot | tojson }}</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+/* Loaded only when JavaScript is off: show everything that scripts would otherwise animate in. */
+.reveal, .hero-rise, .hero-lens { opacity: 1 !important; transform: none !important; animation: none !important; }
+.noscript-note { margin: 0; padding: 12px 20px; text-align: center; background: #2a1d05; color: #ffd48a; }

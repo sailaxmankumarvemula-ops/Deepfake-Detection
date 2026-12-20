@@ -1,0 +1,3 @@
+# Everything needed to prepare data, train, evaluate and run the test-suite.
+-r requirements.txt
+scikit-learn>=1.3
